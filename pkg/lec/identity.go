@@ -32,21 +32,54 @@ type IdentityConfig struct {
 }
 
 type Identity struct {
-	Subject   string `json:"subject"`
-	Account   string `json:"account"`
-	Name      string `json:"name"`
-	Username  string `json:"username"`
-	Suspended bool   `json:"isSuspended"`
+	Subject           string   `json:"subject"`
+	Account           string   `json:"account"`
+	Name              string   `json:"name"`
+	Username          string   `json:"username"`
+	Avatar            string   `json:"avatar,omitempty"`
+	// OrganizationRoles 仅用于界面展示 LecSSO 组织身份，绝不用于推导 Devtron 平台权限。
+	OrganizationRoles []string `json:"organizationRoles,omitempty"`
+	Suspended         bool     `json:"isSuspended"`
+}
+
+type organizationRoleItem struct {
+	Name string `json:"name"`
 }
 
 type memberProfile struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Username    string `json:"username"`
-	IsSuspended bool   `json:"isSuspended"`
+	ID                string                 `json:"id"`
+	Name              string                 `json:"name"`
+	Username          string                 `json:"username"`
+	Avatar            string                 `json:"avatar"`
+	OrganizationRoles []organizationRoleItem `json:"organizationRoles"`
+	IsSuspended       bool                   `json:"isSuspended"`
 }
 
-// ListMembers 供管理员选择成员，只返回稳定身份键和展示名，不返回邮箱、手机号或凭据。
+// extractRoleNames 提取并去重 LecSSO 组织角色名，仅用于展示，不参与授权。
+func extractRoleNames(items []organizationRoleItem) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(items))
+	roles := make([]string, 0, len(items))
+	for _, item := range items {
+		name := strings.TrimSpace(item.Name)
+		if name == "" {
+			continue
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		seen[name] = struct{}{}
+		roles = append(roles, name)
+	}
+	if len(roles) == 0 {
+		return nil
+	}
+	return roles
+}
+
+// ListMembers 供管理员选择成员和补充展示信息，只返回稳定身份键、公开资料与组织角色名，不返回邮箱、手机号或凭据。
 func (r *IdentityResolver) ListMembers(ctx context.Context) ([]Identity, error) {
 	members := make([]Identity, 0)
 	for page := 1; page <= 100; page++ {
@@ -58,7 +91,14 @@ func (r *IdentityResolver) ListMembers(ctx context.Context) ([]Identity, error) 
 			if profile.ID == "" || profile.IsSuspended {
 				continue
 			}
-			members = append(members, Identity{Subject: profile.ID, Account: AccountKey(r.Config.Issuer, profile.ID), Name: profile.Name, Username: profile.Username})
+			members = append(members, Identity{
+				Subject:           profile.ID,
+				Account:           AccountKey(r.Config.Issuer, profile.ID),
+				Name:              profile.Name,
+				Username:          profile.Username,
+				Avatar:            strings.TrimSpace(profile.Avatar),
+				OrganizationRoles: extractRoleNames(profile.OrganizationRoles),
+			})
 		}
 		if len(profiles) < 100 {
 			return members, nil
@@ -153,6 +193,53 @@ func AccountKey(issuer, subject string) string {
 	return fmt.Sprintf("%x@identity.lec.invalid", sha256.Sum256([]byte(issuer+"\x00"+subject)))
 }
 
+// DisplayLabel 返回用于界面展示的成员称呼，优先级为姓名 > 用户名 > 默认占位文案。
+func (i Identity) DisplayLabel() string {
+	if name := strings.TrimSpace(i.Name); name != "" {
+		return name
+	}
+	if username := strings.TrimSpace(i.Username); username != "" {
+		return username
+	}
+	return "未命名成员"
+}
+
+// MemberByAccount 按兼容账号键查询 LecSSO 公开展示资料，优先复用 15 秒内存缓存；非 LecSSO 账号直接返回 false。
+func (r *IdentityResolver) MemberByAccount(ctx context.Context, account string) (Identity, bool, error) {
+	if !strings.HasSuffix(account, "@identity.lec.invalid") {
+		return Identity{}, false, nil
+	}
+	now := time.Now()
+	r.mu.Lock()
+	for _, cached := range r.cache {
+		if now.Before(cached.until) && cached.identity.Account == account {
+			identity := cached.identity
+			r.mu.Unlock()
+			return identity, true, nil
+		}
+	}
+	r.mu.Unlock()
+	members, err := r.ListMembers(ctx)
+	if err != nil {
+		return Identity{}, false, err
+	}
+	until := time.Now().Add(15 * time.Second)
+	var matched Identity
+	var found bool
+	r.mu.Lock()
+	for _, member := range members {
+		if member.Subject != "" {
+			r.cache[member.Subject] = cachedIdentity{identity: member, until: until}
+		}
+		if member.Account == account {
+			matched = member
+			found = true
+		}
+	}
+	r.mu.Unlock()
+	return matched, found, nil
+}
+
 // AccountFromVerifiedClaims 在所有鉴权入口统一身份键；原管理员和 API Token 保留上游协议。
 func AccountFromVerifiedClaims(claims map[string]interface{}) (string, bool, error) {
 	resolver, err := DefaultIdentity()
@@ -228,7 +315,13 @@ func (r *IdentityResolver) Member(ctx context.Context, subject string) (Identity
 	}
 	for _, organization := range organizations {
 		if organization.ID == r.Config.OrganizationID {
-			identity := Identity{Subject: subject, Account: AccountKey(r.Config.Issuer, subject), Name: profile.Name, Username: profile.Username}
+			identity := Identity{
+				Subject:  subject,
+				Account:  AccountKey(r.Config.Issuer, subject),
+				Name:     profile.Name,
+				Username: profile.Username,
+				Avatar:   strings.TrimSpace(profile.Avatar),
+			}
 			r.mu.Lock()
 			r.cache[subject] = cachedIdentity{identity, time.Now().Add(15 * time.Second)}
 			r.mu.Unlock()

@@ -157,3 +157,69 @@ func TestIdentityConfigurationAndReturnURL(t *testing.T) {
 		t.Fatal("接受了 HTTP 身份源")
 	}
 }
+
+func TestListMembersAvatarAndOrganizationRoles(t *testing.T) {
+	var issuer string
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/oidc/token":
+			json.NewEncoder(w).Encode(map[string]interface{}{"access_token": "member-read", "token_type": "Bearer", "expires_in": 3600})
+		case "/api/organizations/lec-studio/users":
+			json.NewEncoder(w).Encode([]map[string]interface{}{
+				{
+					"id":          "u1",
+					"name":        "林佳政",
+					"username":    "linjiazheng",
+					"avatar":      " https://drive.lecspace.top/sso/u1.png ",
+					"isSuspended": false,
+					"organizationRoles": []map[string]string{
+						{"name": "captain"},
+						{"name": "member"},
+						{"name": "captain"},
+						{"name": " "},
+					},
+				},
+				{
+					"id":          "u2",
+					"name":        "停用账号",
+					"isSuspended": true,
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	issuer = server.URL + "/oidc"
+	resolver, err := NewIdentityResolver(IdentityConfig{
+		Issuer: issuer, Origin: "https://deploy.lec.invalid",
+		ClientID: "devtron", ClientSecret: "secret",
+		ManagementEndpoint: server.URL + "/api", ManagementResource: "management",
+		ManagementClientID: "reader", ManagementClientSecret: "reader-secret",
+		OrganizationID: "lec-studio",
+	}, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := resolver.ListMembers(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 1 {
+		t.Fatalf("期望 1 名正式成员，实际 %d", len(members))
+	}
+	if members[0].Avatar != "https://drive.lecspace.top/sso/u1.png" {
+		t.Fatalf("头像未正确解析: %q", members[0].Avatar)
+	}
+	if len(members[0].OrganizationRoles) != 2 || members[0].OrganizationRoles[0] != "captain" || members[0].OrganizationRoles[1] != "member" {
+		t.Fatalf("组织角色未正确提取或去重: %#v", members[0].OrganizationRoles)
+	}
+	matched, ok, err := resolver.MemberByAccount(context.Background(), members[0].Account)
+	if err != nil || !ok || matched.DisplayLabel() != "林佳政" || matched.Avatar != "https://drive.lecspace.top/sso/u1.png" {
+		t.Fatalf("MemberByAccount 返回异常: ok=%v err=%v member=%#v", ok, err, matched)
+	}
+	if _, ok, err := resolver.MemberByAccount(context.Background(), "admin"); err != nil || ok {
+		t.Fatalf("内置 admin 不应触发外部成员匹配: ok=%v err=%v", ok, err)
+	}
+}

@@ -1093,6 +1093,15 @@ func (impl *UserServiceImpl) getUserResponse(model []repository.UserModel, total
 		lastLoginTime := adapter2.GetLastLoginTime(m)
 		userinfoRes := adapter.BuildUserInfo(m.Id, m.EmailId, userIdVsUserGroupMapDto)
 		userinfoRes.LastLoginTime = lastLoginTime
+		// 列表页补全 Devtron 超级管理员标记（同时识别直接超管与权限组继承的超管）。
+		roles, roleErr := impl.userAuthRepository.GetRolesByUserId(m.Id)
+		isSuperAdmin := roleErr == nil && userHelper.CheckIfSuperAdminFromRoles(roles)
+		if !isSuperAdmin {
+			if casbinSuperAdmin, casbinErr := impl.IsSuperAdmin(int(m.Id), ""); casbinErr == nil && casbinSuperAdmin {
+				isSuperAdmin = true
+			}
+		}
+		userinfoRes.SuperAdmin = isSuperAdmin
 		response = append(response, userinfoRes)
 	}
 	if len(response) == 0 {

@@ -39,7 +39,7 @@ func (handler UserRestHandlerImpl) LecMembers(w http.ResponseWriter, r *http.Req
 	common.WriteJsonResp(w, nil, response, http.StatusOK)
 }
 
-// fillMemberNames 只修饰展示字段，查询失败不改变账号键和既有权限。
+// fillMemberNames 只修饰展示字段（姓名、头像、LecSSO 组织角色），查询失败不改变账号键和既有权限。
 func (handler UserRestHandlerImpl) fillMemberNames(r *http.Request, users []bean.UserInfo) {
 	resolver, err := lec.DefaultIdentity()
 	if err != nil || resolver == nil {
@@ -49,7 +49,12 @@ func (handler UserRestHandlerImpl) fillMemberNames(r *http.Request, users []bean
 	if err != nil {
 		return
 	}
-	labels := make(map[string]string, len(members))
+	type memberDisplay struct {
+		label  string
+		avatar string
+		roles  []string
+	}
+	displays := make(map[string]memberDisplay, len(members))
 	for _, member := range members {
 		label := member.Name
 		if label == "" {
@@ -58,9 +63,37 @@ func (handler UserRestHandlerImpl) fillMemberNames(r *http.Request, users []bean
 		if label == "" {
 			label = "未命名成员"
 		}
-		labels[member.Account] = label
+		displays[member.Account] = memberDisplay{
+			label:  label,
+			avatar: member.Avatar,
+			roles:  member.OrganizationRoles,
+		}
 	}
 	for i := range users {
-		users[i].DisplayName = labels[users[i].EmailId]
+		info, ok := displays[users[i].EmailId]
+		if !ok {
+			continue
+		}
+		users[i].DisplayName = info.label
+		users[i].AvatarUrl = info.avatar
+		users[i].SsoRoles = info.roles
 	}
+}
+
+// fillSingleMemberProfile 供用户详情接口补齐单个成员的展示资料，查询失败不影响原有权限编辑。
+func (handler UserRestHandlerImpl) fillSingleMemberProfile(r *http.Request, userInfo *bean.UserInfo) {
+	if userInfo == nil {
+		return
+	}
+	resolver, err := lec.DefaultIdentity()
+	if err != nil || resolver == nil {
+		return
+	}
+	member, ok, err := resolver.MemberByAccount(r.Context(), userInfo.EmailId)
+	if err != nil || !ok {
+		return
+	}
+	userInfo.DisplayName = member.DisplayLabel()
+	userInfo.AvatarUrl = member.Avatar
+	userInfo.SsoRoles = member.OrganizationRoles
 }

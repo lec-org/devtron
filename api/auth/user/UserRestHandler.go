@@ -242,6 +242,7 @@ func (handler UserRestHandlerImpl) GetById(w http.ResponseWriter, r *http.Reques
 	filteredRoleFilter := handler.GetFilteredRoleFiltersAccordingToAccess(token, res.RoleFilters)
 	res.RoleFilters = filteredRoleFilter
 	//RBAC enforcer Ends
+	handler.fillSingleMemberProfile(r, res)
 
 	common.WriteJsonResp(w, err, res, http.StatusOK)
 }

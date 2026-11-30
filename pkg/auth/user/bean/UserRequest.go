@@ -30,6 +30,9 @@ type UserRole struct {
 
 type UserInfo struct {
 	DisplayName   string          `json:"displayName,omitempty"`
+	AvatarUrl     string          `json:"avatarUrl,omitempty"`
+	// SsoRoles 仅透出 LecSSO 组织角色供列表展示，绝不与 Devtron RBAC 权限互通。
+	SsoRoles      []string        `json:"ssoRoles,omitempty"`
 	Id            int32           `json:"id" validate:"number,not-system-admin-userid"`
 	EmailId       string          `json:"email_id" validate:"required,not-system-admin-user"` // TODO : have to migrate json key to emailId and also handle backward compatibility
 	Roles         []string        `json:"roles,omitempty"`

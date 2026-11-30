@@ -28,6 +28,7 @@ import (
 	"github.com/devtron-labs/devtron/api/restHandler/common"
 	"github.com/devtron-labs/devtron/pkg/auth/authorisation/casbin"
 	"github.com/devtron-labs/devtron/pkg/auth/user"
+	"github.com/devtron-labs/devtron/pkg/lec"
 	"github.com/devtron-labs/devtron/util"
 	"github.com/gorilla/mux"
 	"go.uber.org/zap"
@@ -265,5 +266,14 @@ func (handler UserAuthHandlerImpl) AuthVerificationV2(w http.ResponseWriter, r *
 	response["isSuperAdmin"] = isSuperAdmin
 	response["isVerified"] = verified
 	response["emailId"] = emailId
+	// 透出当前登录成员的 LecSSO 展示名与头像，仅供顶部栏等界面显示，不改变鉴权账号键。
+	if resolver, resolverErr := lec.DefaultIdentity(); resolverErr == nil && resolver != nil {
+		if member, ok, memberErr := resolver.MemberByAccount(r.Context(), emailId); memberErr == nil && ok {
+			response["displayName"] = member.DisplayLabel()
+			if member.Avatar != "" {
+				response["avatarUrl"] = member.Avatar
+			}
+		}
+	}
 	common.WriteJsonResp(w, nil, response, http.StatusOK)
 }
