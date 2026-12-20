@@ -8,6 +8,7 @@ import (
 	"net/http"
 
 	"github.com/devtron-labs/devtron/api/restHandler/common"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"github.com/devtron-labs/devtron/pkg/auth/authorisation/casbin"
 	"github.com/devtron-labs/devtron/pkg/auth/user"
 	"github.com/devtron-labs/devtron/pkg/overview"
@@ -80,7 +81,7 @@ func (handler *InfraOverviewRestHandlerImpl) DeleteClusterOverviewCache(w http.R
 
 	handler.clusterCacheService.InvalidateClusterOverview()
 	handler.logger.Infow("cluster overview cache deleted successfully", "userId", userId)
-	common.WriteJsonResp(w, nil, map[string]string{"message": "Cluster overview cache deleted successfully"}, http.StatusOK)
+	common.WriteJsonResp(w, nil, map[string]string{"message": i18n.Translate("Cluster overview cache deleted successfully")}, http.StatusOK)
 }
 
 // RefreshClusterOverviewCache handles cluster overview cache refresh requests

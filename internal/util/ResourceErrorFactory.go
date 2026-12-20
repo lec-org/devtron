@@ -19,6 +19,7 @@ package util
 import (
 	"fmt"
 	"github.com/devtron-labs/devtron/internal/constants"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"net/http"
 )
 
@@ -29,73 +30,82 @@ type ResourceContext struct {
 	Operation    string
 }
 
+// 这里的提示只包含资源标识、字段名和业务校验规则，诊断单独保存。
+func newPublicError(status int, message, diagnostic, detail string) *ApiError {
+	return &ApiError{
+		HttpStatusCode:  status,
+		InternalMessage: diagnostic,
+		UserMessage:     i18n.ValidationMessages{Message: message, Detail: detail},
+	}
+}
+
 // NewResourceNotFoundError creates a user-friendly error for resource not found scenarios
 // Leverages existing util.NewApiError() function
 func NewResourceNotFoundError(resourceType, resourceId string) *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusNotFound,
 		fmt.Sprintf("%s with ID '%s' not found", resourceType, resourceId),
 		fmt.Sprintf("%s not found: %s", resourceType, resourceId),
-	).WithCode(constants.ResourceNotFound).
-		WithUserDetailMessage(fmt.Sprintf("The requested %s does not exist or has been deleted.", resourceType))
+		fmt.Sprintf("The requested %s does not exist or has been deleted.", resourceType),
+	).WithCode(constants.ResourceNotFound)
 }
 
 // NewDuplicateResourceError creates a user-friendly error for duplicate resource scenarios
 func NewDuplicateResourceError(resourceType, resourceName string) *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusConflict,
 		fmt.Sprintf("%s with name '%s' already exists", resourceType, resourceName),
 		fmt.Sprintf("duplicate %s: %s", resourceType, resourceName),
-	).WithCode(constants.DuplicateResource).
-		WithUserDetailMessage(fmt.Sprintf("A %s with this name already exists. Please choose a different name.", resourceType))
+		fmt.Sprintf("A %s with this name already exists. Please choose a different name.", resourceType),
+	).WithCode(constants.DuplicateResource)
 }
 
 // NewValidationErrorForField creates a user-friendly error for field validation failures
 func NewValidationErrorForField(fieldName, reason string) *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusBadRequest,
 		fmt.Sprintf("Validation failed for field '%s': %s", fieldName, reason),
 		fmt.Sprintf("validation failed for %s: %s", fieldName, reason),
-	).WithCode(constants.ValidationFailed).
-		WithUserDetailMessage("Please check the field value and try again.")
+		"Please check the field value and try again.",
+	).WithCode(constants.ValidationFailed)
 }
 
 // NewInvalidPathParameterError creates a user-friendly error for invalid path parameters
 func NewInvalidPathParameterError(paramName, paramValue string) *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusBadRequest,
 		fmt.Sprintf("Invalid path parameter '%s'", paramName),
 		fmt.Sprintf("invalid path parameter %s: %s", paramName, paramValue),
-	).WithCode(constants.InvalidPathParameter).
-		WithUserDetailMessage("Please check the parameter format and try again.")
+		"Please check the parameter format and try again.",
+	).WithCode(constants.InvalidPathParameter)
 }
 
 // NewMissingRequiredFieldError creates a user-friendly error for missing required fields
 func NewMissingRequiredFieldError(fieldName string) *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusBadRequest,
 		fmt.Sprintf("Required field '%s' is missing", fieldName),
 		fmt.Sprintf("missing required field: %s", fieldName),
-	).WithCode(constants.MissingRequiredField).
-		WithUserDetailMessage("Please provide all required fields and try again.")
+		"Please provide all required fields and try again.",
+	).WithCode(constants.MissingRequiredField)
 }
 
 // NewGenericResourceNotFoundError creates a generic not found error when resource context is unknown
 func NewGenericResourceNotFoundError() *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusNotFound,
 		"Requested resource not found",
 		"resource not found",
-	).WithCode(constants.ResourceNotFound).
-		WithUserDetailMessage("The requested resource does not exist or has been deleted.")
+		"The requested resource does not exist or has been deleted.",
+	).WithCode(constants.ResourceNotFound)
 }
 
 // NewGenericDuplicateResourceError creates a generic conflict error when a resource already exists
 func NewGenericDuplicateResourceError() *ApiError {
-	return NewApiError(
+	return newPublicError(
 		http.StatusConflict,
 		"Resource already exists",
 		"resource already exists",
-	).WithCode(constants.DuplicateResource).
-		WithUserDetailMessage("The resource you are trying to create already exists. Please use a different name or identifier.")
+		"The resource you are trying to create already exists. Please use a different name or identifier.",
+	).WithCode(constants.DuplicateResource)
 }

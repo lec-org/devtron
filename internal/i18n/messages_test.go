@@ -9,18 +9,13 @@ import (
 )
 
 func TestResponseMessagesPreserveData(t *testing.T) {
-	const source = `{"result":{"id":9007199254740993,"name":"App synced successfully.","token":"opaque-token","items":[{"message":"App synced successfully."}],"metadata":{"description":"user input"}}}`
+	const source = `{"result":{"id":9007199254740993,"name":"App synced successfully.","token":"opaque-token","message":"App synced successfully.","items":[{"message":"App synced successfully."}],"metadata":{"description":"user input"},"status":{"conditions":[{"message":"requested by 42, error: connection refused"}]}}}`
 	data, err := MarshalResponse(json.RawMessage(source))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, unchanged := range []string{`9007199254740993`, `"name":"App synced successfully."`, `"token":"opaque-token"`, `"description":"user input"`} {
-		if !strings.Contains(string(data), unchanged) {
-			t.Errorf("资源数据发生变化，缺少 %s：%s", unchanged, data)
-		}
-	}
-	if !strings.Contains(string(data), `"message":"应用同步成功。"`) {
-		t.Errorf("结果消息未中文化：%s", data)
+	if string(data) != source {
+		t.Errorf("业务数据不应因字段名或内容命中词典而被改写：%s", data)
 	}
 }
 
@@ -45,5 +40,10 @@ func TestUnknownErrorFallback(t *testing.T) {
 	}
 	if got := UserMessage("服务暂不可用", 500); got != "服务暂不可用" {
 		t.Errorf("已有中文消息被改写：%q", got)
+	}
+	for _, raw := range []string{"数据库连接失败: password=private", "Error: private", "could not verify bearer token: private", "requested by 42, error: private"} {
+		if got := UserMessage(raw, 400); strings.Contains(got, "private") {
+			t.Errorf("内部诊断被当作用户提示：%q", got)
+		}
 	}
 }
