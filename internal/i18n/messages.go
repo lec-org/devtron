@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"unicode"
 )
 
 //go:embed zh-CN.json
@@ -78,15 +77,20 @@ func Translate(message string) string {
 	return message
 }
 
-// UserMessage 为未知第三方错误提供中文提示，原始详情仍保存在 internalMessage 和服务日志。
+// UserMessage 只接受固定文案。原始错误即使包含中文或符合格式模板，也可能含有凭据。
 func UserMessage(message string, status int) string {
-	if strings.TrimSpace(message) == "" {
-		return message
-	}
-	translated := Translate(message)
-	if translated != message || strings.ContainsFunc(message, func(r rune) bool { return unicode.Is(unicode.Han, r) }) {
+	source := strings.TrimSpace(message)
+	if translated, ok := messages[source]; ok {
 		return translated
 	}
+	switch source {
+	case "", "服务暂不可用", "响应数据处理失败，请重试。", "LecSSO 配置由平台管理员统一维护":
+		return source
+	}
+	return fallbackMessage(status)
+}
+
+func fallbackMessage(status int) string {
 	switch status {
 	case http.StatusUnauthorized:
 		return "登录已失效，请重新登录。"

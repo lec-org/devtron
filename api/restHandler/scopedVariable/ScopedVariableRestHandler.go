@@ -25,6 +25,7 @@ import (
 
 	"github.com/devtron-labs/common-lib/async"
 	"github.com/devtron-labs/devtron/api/restHandler/common"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	util2 "github.com/devtron-labs/devtron/internal/util"
 	"github.com/devtron-labs/devtron/pkg/auth/authorisation/casbin"
 	"github.com/devtron-labs/devtron/pkg/auth/user"
@@ -121,17 +122,20 @@ func (handler *ScopedVariableRestHandlerImpl) CreateVariables(w http.ResponseWri
 	err = handler.scopedVariableService.CreateVariables(payload)
 	if err != nil {
 		var deletionBlockedErr *models.VariableDeletionBlockedError
+		var validationErr models.ValidationError
 		if errors.As(err, &deletionBlockedErr) {
 			apiErr := &util2.ApiError{
-				HttpStatusCode:    http.StatusConflict,
-				Code:              strconv.Itoa(http.StatusConflict),
-				InternalMessage:   deletionBlockedErr.Error(),
-				UserMessage:       deletionBlockedErr.Error(),
-				UserDetailMessage: deletionBlockedErr.UsageSummary(20),
+				HttpStatusCode:  http.StatusConflict,
+				Code:            strconv.Itoa(http.StatusConflict),
+				InternalMessage: deletionBlockedErr.Error(),
+				UserMessage: i18n.ValidationMessages{
+					Message: deletionBlockedErr.Error(),
+					Detail:  deletionBlockedErr.UsageSummary(20),
+				},
 			}
 			common.WriteJsonResp(w, apiErr, nil, http.StatusConflict)
-		} else if errors.As(err, &models.ValidationError{}) {
-			common.WriteJsonResp(w, err, nil, http.StatusNotAcceptable)
+		} else if errors.As(err, &validationErr) {
+			common.WriteJsonResp(w, i18n.ValidationError(validationErr.Error()), nil, http.StatusNotAcceptable)
 		} else {
 			common.WriteJsonResp(w, err, nil, http.StatusBadRequest)
 		}

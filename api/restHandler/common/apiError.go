@@ -43,12 +43,13 @@ func WriteJsonResp(w http.ResponseWriter, err error, respBody interface{}, statu
 		if apiErr.HttpStatusCode != 0 {
 			status = apiErr.HttpStatusCode
 		}
+	} else if validationErr, ok := err.(i18n.ValidationError); ok {
+		response.Errors = []*util.ApiError{{Code: "000", UserMessage: validationErr}}
 	} else if validationErrs, ok := err.(validator.ValidationErrors); ok {
 		var valErrors []*util.ApiError
 		for _, validationErr := range validationErrs {
-			//validationErr
 			valErr := &util.ApiError{
-				UserMessage:     fmt.Sprint(validationErr),
+				UserMessage:     i18n.ValidationError(fmt.Sprintf("Validation failed for field '%s': %s", validationErr.Field(), validationErr.Tag())),
 				InternalMessage: fmt.Sprint(validationErr),
 			}
 			valErrors = append(valErrors, valErr)
@@ -84,11 +85,14 @@ func WriteJsonResp(w http.ResponseWriter, err error, respBody interface{}, statu
 	} else if multiErr, ok := err.(*multierror.Error); ok {
 		var errorsResp []*util.ApiError
 		for _, e := range multiErr.Errors {
-			errorResp := &util.ApiError{
-				UserMessage:     e.Error(),
-				InternalMessage: e.Error(),
+			switch item := e.(type) {
+			case *util.ApiError:
+				errorsResp = append(errorsResp, item)
+			case i18n.ValidationError:
+				errorsResp = append(errorsResp, &util.ApiError{UserMessage: item})
+			default:
+				errorsResp = append(errorsResp, &util.ApiError{UserMessage: e.Error()})
 			}
-			errorsResp = append(errorsResp, errorResp)
 		}
 		response.Errors = errorsResp
 	} else if errStatus, ok := err.(*errors2.StatusError); ok {
@@ -106,8 +110,8 @@ func WriteJsonResp(w http.ResponseWriter, err error, respBody interface{}, statu
 		apiErr := &util.ApiError{}
 		apiErr.Code = "000" // 000=unknown
 		apiErr.InternalMessage = errors.Details(err)
-		if respBody != nil {
-			apiErr.UserMessage = respBody
+		if message, ok := respBody.(string); ok {
+			apiErr.UserMessage = message
 		} else {
 			apiErr.UserMessage = err.Error()
 		}
@@ -115,6 +119,14 @@ func WriteJsonResp(w http.ResponseWriter, err error, respBody interface{}, statu
 	}
 	response.Code = status //TODO : discuss with prashant about http status header
 	response.Status = http.StatusText(status)
+	for i, apiErr := range response.Errors {
+		if apiErr.HttpStatusCode == 0 {
+			// 只补齐响应副本的状态，避免改写共享的业务错误。
+			wireErr := *apiErr
+			wireErr.HttpStatusCode = status
+			response.Errors[i] = &wireErr
+		}
+	}
 
 	b, err := i18n.MarshalResponse(response)
 	if err != nil {

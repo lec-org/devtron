@@ -23,8 +23,8 @@ import (
 	"encoding/json"
 	errors2 "errors"
 	"fmt"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"github.com/devtron-labs/devtron/internal/middleware"
-	"github.com/juju/errors"
 	"go.opentelemetry.io/otel"
 	"io"
 	"math/rand"
@@ -170,7 +170,7 @@ func HttpRequest(ctx context.Context, url string) (map[string]interface{}, error
 func CheckForMissingFiles(chartLocation string) error {
 	imageDescriptorPath := filepath.Clean(filepath.Join(chartLocation, ".image_descriptor_template.json"))
 	if _, err := os.Stat(imageDescriptorPath); os.IsNotExist(err) {
-		return errors.New(".image_descriptor_template.json file not present in the directory")
+		return i18n.ValidationError(".image_descriptor_template.json file not present in the directory")
 	}
 	return nil
 }

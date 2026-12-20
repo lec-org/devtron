@@ -1,49 +1,61 @@
 package i18n
 
 import (
-	"bytes"
 	"encoding/json"
+	"strconv"
+	"strings"
 )
 
-// MarshalResponse 同时覆盖结果对象中的系统 message；JSON 数字、资源名称和未知数据保持原值。
+// MarshalResponse 不推断业务字段的用途。系统提示由构造响应的代码显式翻译。
 func MarshalResponse(value interface{}) ([]byte, error) {
-	data, err := json.Marshal(value)
-	if err != nil || !bytes.Contains(data, []byte(`"message"`)) {
-		return data, err
+	return json.Marshal(value)
+}
+
+// ValidationError 只用于业务代码明确构造、可向用户公开的校验提示，不能包装外部错误。
+type ValidationError string
+
+func (e ValidationError) Error() string { return string(e) }
+
+// ValidationMessages 用于同时提供已确认可公开的主提示与详情。
+type ValidationMessages struct {
+	Message string
+	Detail  string
+}
+
+// MarshalError 只保留旧版控制台依赖的固定协议标识，不返回原始诊断。
+func MarshalError(code string, status int, message interface{}, detail, internal string) ([]byte, error) {
+	if status == 0 {
+		status, _ = strconv.Atoi(code)
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.UseNumber()
-	var document interface{}
-	if err = decoder.Decode(&document); err != nil {
-		return nil, err
-	}
-	changed := false
-	var visit func(interface{})
-	visit = func(node interface{}) {
-		switch current := node.(type) {
-		case map[string]interface{}:
-			for key, value := range current {
-				if key == "message" {
-					if message, ok := value.(string); ok {
-						translated := Translate(message)
-						if translated != message {
-							current[key] = translated
-							changed = true
-						}
-					}
-				} else {
-					visit(value)
-				}
-			}
-		case []interface{}:
-			for _, value := range current {
-				visit(value)
-			}
+	var text, marker string
+	raw, _ := message.(string)
+	for _, candidate := range []string{internal, raw} {
+		switch candidate {
+		case "session-limit-reached", "pod-terminated", "No tasks are configured in this job pipeline":
+			marker = candidate
 		}
 	}
-	visit(document)
-	if !changed {
-		return data, nil
+	detail = UserMessage(detail, status)
+	switch m := message.(type) {
+	case ValidationMessages:
+		text = Translate(m.Message)
+		detail = Translate(m.Detail)
+	case ValidationError:
+		parts := strings.Split(string(m), "; ")
+		for i, part := range parts {
+			parts[i] = Translate(part)
+		}
+		text = strings.Join(parts, "; ")
+	default:
+		text = UserMessage(raw, status)
 	}
-	return json.Marshal(document)
+	if strings.TrimSpace(text) == "" {
+		text = fallbackMessage(status)
+	}
+	return json.Marshal(struct {
+		Code              string `json:"code,omitempty"`
+		InternalMessage   string `json:"internalMessage,omitempty"`
+		UserMessage       string `json:"userMessage"`
+		UserDetailMessage string `json:"userDetailMessage,omitempty"`
+	}{code, marker, text, detail})
 }

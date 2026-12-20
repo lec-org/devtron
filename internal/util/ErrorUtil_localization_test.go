@@ -16,7 +16,7 @@ func TestApiErrorChineseWireMessage(t *testing.T) {
 	if marshalErr = json.Unmarshal(data, &result); marshalErr != nil {
 		t.Fatal(marshalErr)
 	}
-	if result["userMessage"] != "没有执行此操作的权限。" || result["internalMessage"] != "raw diagnostic" || result["code"] != "403" {
+	if result["userMessage"] != "没有执行此操作的权限。" || result["internalMessage"] != nil || result["code"] != "403" {
 		t.Fatalf("接口提示或诊断字段不正确：%s", data)
 	}
 	if err.Error() != "raw diagnostic" || err.UserMessage != "unmapped external failure" {

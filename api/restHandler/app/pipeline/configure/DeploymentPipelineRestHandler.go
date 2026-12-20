@@ -38,6 +38,7 @@ import (
 
 	bean2 "github.com/devtron-labs/devtron/api/bean"
 	"github.com/devtron-labs/devtron/api/restHandler/common"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"github.com/devtron-labs/devtron/internal/sql/repository/helper"
 	"github.com/devtron-labs/devtron/internal/sql/repository/pipelineConfig"
 	"github.com/devtron-labs/devtron/internal/util"
@@ -2122,7 +2123,7 @@ func (handler *PipelineConfigRestHandlerImpl) UpdateEmptyNamespaceInChartEnvConf
 	}
 
 	response := map[string]interface{}{
-		"message":      "Namespace updated successfully from environment table",
+		"message":      i18n.Translate("Namespace updated successfully from environment table"),
 		"updatedCount": count,
 	}
 	common.WriteJsonResp(w, nil, response, http.StatusOK)
@@ -2243,14 +2244,14 @@ func (handler *PipelineConfigRestHandlerImpl) UpgradeForAllApps(w http.ResponseW
 		if err != nil && pg.ErrNoRows != err {
 			handler.Logger.Errorw("err in checking weather exist or not, skip for upgrade", "err", err, "payload", chartUpgradeRequest)
 			appResponse["appId"] = strconv.Itoa(appId)
-			appResponse["message"] = "err in checking weather exist or not, skip for upgrade"
+			appResponse["message"] = i18n.Translate("err in checking weather exist or not, skip for upgrade")
 			failedIds = append(failedIds, appResponse)
 			continue
 		}
 		if template != nil && template.Id > 0 {
 			handler.Logger.Warnw("this ref chart already configured for this app, skip for upgrade", "payload", chartUpgradeRequest)
 			appResponse["appId"] = strconv.Itoa(appId)
-			appResponse["message"] = "this ref chart already configured for this app, skip for upgrade"
+			appResponse["message"] = i18n.Translate("this ref chart already configured for this app, skip for upgrade")
 			failedIds = append(failedIds, appResponse)
 			continue
 		}
@@ -2258,12 +2259,12 @@ func (handler *PipelineConfigRestHandlerImpl) UpgradeForAllApps(w http.ResponseW
 		if err != nil {
 			handler.Logger.Errorw("service err, UpdateCiTemplate", "err", err, "payload", chartUpgradeRequest)
 			appResponse["appId"] = strconv.Itoa(appId)
-			appResponse["message"] = err.Error()
+			appResponse["message"] = i18n.UserMessage(err.Error(), http.StatusInternalServerError)
 			failedIds = append(failedIds, appResponse)
 		} else if flag == false {
 			handler.Logger.Debugw("unable to upgrade for app", "appId", appId, "payload", chartUpgradeRequest)
 			appResponse["appId"] = strconv.Itoa(appId)
-			appResponse["message"] = "no error found, but failed to upgrade"
+			appResponse["message"] = i18n.Translate("no error found, but failed to upgrade")
 			failedIds = append(failedIds, appResponse)
 		}
 

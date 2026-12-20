@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/devtron-labs/devtron/internal/constants"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"github.com/devtron-labs/devtron/internal/util"
 	chartRepoRepository "github.com/devtron-labs/devtron/pkg/chartRepo/repository"
 	"github.com/devtron-labs/devtron/pkg/deployment/manifest/deploymentTemplate/chartRef/adapter"
@@ -581,25 +582,26 @@ func (impl *ChartRefServiceImpl) ExtractChartIfMissing(chartData []byte, refChar
 
 	if location == "" {
 		chartYaml, err := impl.readChartMetaDataForLocation(temporaryChartWorkingDir, fileName)
-		var errorList error
+		var problems []string
 		if err != nil {
-			impl.logger.Errorw("Chart yaml file or content not found")
-			errorList = err
-		}
-
-		err = util2.CheckForMissingFiles(currentChartWorkingDir)
-		if err != nil {
-			impl.logger.Errorw("Missing files in the folder", "err", err)
-			if errorList != nil {
-				errorList = errors.New(errorList.Error() + "; " + err.Error())
-			} else {
-				errorList = err
+			impl.logger.Errorw("Chart yaml file or content not found", "err", err)
+			problem, ok := err.(i18n.ValidationError)
+			if !ok {
+				// 文件系统和 YAML 解析器的原始错误可能包含本地路径或文件内容。
+				problem = "无法读取 Chart.yaml，请检查文件格式。"
 			}
-
+			problems = append(problems, problem.Error())
 		}
-
-		if errorList != nil {
-			return chartInfo, errorList
+		if err := util2.CheckForMissingFiles(currentChartWorkingDir); err != nil {
+			impl.logger.Errorw("Missing files in the folder", "err", err)
+			problem, ok := err.(i18n.ValidationError)
+			if !ok {
+				return chartInfo, err
+			}
+			problems = append(problems, problem.Error())
+		}
+		if len(problems) != 0 {
+			return chartInfo, i18n.ValidationError(strings.Join(problems, "; "))
 		}
 
 		chartName = chartYaml.Name
@@ -615,7 +617,7 @@ func (impl *ChartRefServiceImpl) ExtractChartIfMissing(chartData []byte, refChar
 			err = &util.ApiError{
 				Code:            constants.ChartNameAlreadyReserved,
 				InternalMessage: bean.ChartNameReservedInternalError,
-				UserMessage:     fmt.Sprintf("The name '%s' is reserved for a chart provided by Devtron", chartName),
+				UserMessage:     i18n.ValidationError(fmt.Sprintf("The name '%s' is reserved for a chart provided by Devtron", chartName)),
 			}
 			return chartInfo, err
 		}
@@ -631,7 +633,7 @@ func (impl *ChartRefServiceImpl) ExtractChartIfMissing(chartData []byte, refChar
 			err = &util.ApiError{
 				Code:            constants.ChartCreatedAlreadyExists,
 				InternalMessage: bean.ChartAlreadyExistsInternalError,
-				UserMessage:     fmt.Sprintf("%s of %s exists already in the database", chartVersion, chartName),
+				UserMessage:     i18n.ValidationError(fmt.Sprintf("%s of %s exists already in the database", chartVersion, chartName)),
 			}
 			return chartInfo, err
 		}
@@ -661,7 +663,7 @@ func (impl *ChartRefServiceImpl) readChartMetaDataForLocation(chartDir string, f
 
 	chartYamlPath := filepath.Clean(filepath.Join(chartLocation, bean.CHART_YAML_FILE))
 	if _, err := os.Stat(chartYamlPath); os.IsNotExist(err) {
-		return nil, fmt.Errorf("Chart.yaml file not present in the directory")
+		return nil, i18n.ValidationError("Chart.yaml file not present in the directory")
 	}
 
 	data, err := ioutil.ReadFile(chartYamlPath)
@@ -678,18 +680,18 @@ func (impl *ChartRefServiceImpl) readChartMetaDataForLocation(chartDir string, f
 	}
 	if chartYaml.Name == "" || chartYaml.Version == "" {
 		impl.logger.Errorw("Missing values in yaml file either name or version", "err", err)
-		return nil, errors.New("Missing values in yaml file either name or version")
+		return nil, i18n.ValidationError("Missing values in yaml file either name or version")
 	}
 	ver := strings.Split(chartYaml.Version, ".")
 	if len(ver) == 3 {
 		for _, verObject := range ver {
 			if _, err := strconv.ParseInt(verObject, 10, 64); err != nil {
-				return nil, errors.New("Version should contain integers (Ex: 1.1.0)")
+				return nil, i18n.ValidationError("Version should contain integers (Ex: 1.1.0)")
 			}
 		}
 		return &chartYaml, nil
 	}
-	return nil, errors.New("Version should be of length 3 integers with dot seperated (Ex: 1.1.0)")
+	return nil, i18n.ValidationError("Version should be of length 3 integers with dot seperated (Ex: 1.1.0)")
 }
 
 func (impl *ChartRefServiceImpl) validateReservedChartName(chartName string) (isReservedChart bool, err error) {
