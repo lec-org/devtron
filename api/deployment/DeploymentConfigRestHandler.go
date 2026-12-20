@@ -18,7 +18,6 @@ package deployment
 
 import (
 	"encoding/json"
-	"fmt"
 	"github.com/devtron-labs/devtron/pkg/deployment/manifest/deploymentTemplate/chartRef"
 	"github.com/devtron-labs/devtron/pkg/deployment/manifest/deploymentTemplate/chartRef/bean"
 	"io/ioutil"
@@ -30,6 +29,7 @@ import (
 	"time"
 
 	"github.com/devtron-labs/devtron/api/restHandler/common"
+	"github.com/devtron-labs/devtron/internal/i18n"
 	"github.com/devtron-labs/devtron/pkg/auth/authorisation/casbin"
 	"github.com/devtron-labs/devtron/pkg/auth/user"
 	"github.com/devtron-labs/devtron/pkg/chart"
@@ -123,11 +123,7 @@ func (handler *DeploymentConfigRestHandlerImpl) CreateChartFromFile(w http.Respo
 				handler.Logger.Errorw("error in deleting temp dir ", "err", err1)
 			}
 		}
-		if err.Error() == bean.ChartAlreadyExistsInternalError || err.Error() == bean.ChartNameReservedInternalError {
-			common.WriteJsonResp(w, err, nil, http.StatusBadRequest)
-			return
-		}
-		common.WriteJsonResp(w, fmt.Errorf(err.Error()), nil, http.StatusBadRequest)
+		common.WriteJsonResp(w, err, nil, http.StatusBadRequest)
 		return
 	}
 
@@ -151,7 +147,7 @@ func (handler *DeploymentConfigRestHandlerImpl) CreateChartFromFile(w http.Respo
 	chartsJson, _ := json.Marshal(chartRefs)
 	err = ioutil.WriteFile(filepath.Join(chartInfo.TemporaryFolder, "output.json"), chartsJson, 0644)
 	if err != nil {
-		common.WriteJsonResp(w, fmt.Errorf(err.Error()), nil, http.StatusInternalServerError)
+		common.WriteJsonResp(w, err, nil, http.StatusInternalServerError)
 		return
 	}
 
@@ -161,7 +157,7 @@ func (handler *DeploymentConfigRestHandlerImpl) CreateChartFromFile(w http.Respo
 		ChartVersion: chartInfo.ChartVersion,
 		Description:  chartInfo.Description,
 		FileId:       pathList[len(pathList)-1],
-		Message:      chartInfo.Message,
+		Message:      i18n.Translate(chartInfo.Message),
 	}
 
 	common.WriteJsonResp(w, err, chartData, http.StatusOK)
@@ -243,7 +239,7 @@ func (handler *DeploymentConfigRestHandlerImpl) DownloadChart(w http.ResponseWri
 	chartRefId, err := strconv.Atoi(vars["chartRefId"])
 	if err != nil {
 		handler.Logger.Errorw("error in parsing chartRefId", "chartRefId", chartRefId, "err", err)
-		common.WriteJsonResp(w, fmt.Errorf("error in parsing chartRefId : %s must be integer", chartRefId), nil, http.StatusBadRequest)
+		common.WriteJsonResp(w, i18n.ValidationError("chartRefId 必须是整数。"), nil, http.StatusBadRequest)
 		return
 	}
 	manifestByteArr, err := handler.chartRefService.GetChartInBytes(chartRefId, false)
